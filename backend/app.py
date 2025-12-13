@@ -141,11 +141,13 @@ def get_vectorstore(request: Request) -> VectorStore:
 from endpoints import chat as chat_router  # noqa: E402
 from endpoints import documents as documents_router  # noqa: E402
 from endpoints import search as search_router  # noqa: E402
+from endpoints import bringers as bringers_router  # noqa: E402
 
 # Attach routers with valid dependency providers
 app.include_router(chat_router.router, dependencies=[Depends(get_rag_service)])
 app.include_router(search_router.router, dependencies=[Depends(get_rag_service)])
 app.include_router(documents_router.router, dependencies=[Depends(get_ingestion_service), Depends(get_vectorstore)])
+app.include_router(bringers_router.router)
 
 
 @app.on_event("startup")
