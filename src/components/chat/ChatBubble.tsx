@@ -1,9 +1,8 @@
 import { cn } from '@/lib/utils';
-import { Bot, User } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
 import type { BackendChatResponse } from '@/lib/api';
-import { ExternalLink } from 'lucide-react';
+import { Bot, ExternalLink, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
 
 interface ChatBubbleProps {
   role: 'user' | 'assistant';
@@ -19,17 +18,17 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
   return (
     <div
       className={cn(
-        "flex gap-3 animate-slide-up",
-        isAssistant ? "flex-row" : "flex-row-reverse"
+        'flex gap-3 animate-slide-up',
+        isAssistant ? 'flex-row' : 'flex-row-reverse'
       )}
     >
       {/* Avatar */}
       <div
         className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm",
+          'flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm',
           isAssistant
-            ? "bg-gradient-to-br from-primary to-primary/80 text-primary-foreground"
-            : "bg-gradient-to-br from-accent to-accent/80 text-accent-foreground"
+            ? 'bg-gradient-to-br from-primary to-primary/80 text-primary-foreground'
+            : 'bg-gradient-to-br from-accent to-accent/80 text-accent-foreground'
         )}
       >
         {isAssistant ? <Bot className="h-5 w-5" /> : <User className="h-5 w-5" />}
@@ -38,16 +37,16 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
       {/* Message */}
       <div
         className={cn(
-          "flex max-w-[85%] flex-col gap-1",
-          isAssistant ? "items-start" : "items-end"
+          'flex max-w-[85%] flex-col gap-1',
+          isAssistant ? 'items-start' : 'items-end'
         )}
       >
         <div
           className={cn(
-            "rounded-2xl px-5 py-4 shadow-sm",
+            'rounded-2xl px-5 py-4 shadow-sm',
             isAssistant
-              ? "bg-card border border-border/60 text-card-foreground rounded-tl-md"
-              : "bg-primary text-primary-foreground rounded-tr-md"
+              ? 'bg-card border border-border/60 text-card-foreground rounded-tl-md'
+              : 'bg-primary text-primary-foreground rounded-tr-md'
           )}
         >
           {isLoading ? (
@@ -60,7 +59,6 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
             <div className="chat-markdown">
               <ReactMarkdown
                 components={{
-                  // Headings
                   h1: ({ children }) => (
                     <h1 className="text-lg font-bold text-foreground mt-3 mb-2 first:mt-0">{children}</h1>
                   ),
@@ -70,11 +68,9 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
                   h3: ({ children }) => (
                     <h3 className="text-sm font-semibold text-foreground mt-2 mb-1 first:mt-0">{children}</h3>
                   ),
-                  // Paragraphs
                   p: ({ children }) => (
                     <p className="text-sm leading-relaxed text-muted-foreground mb-2 last:mb-0">{children}</p>
                   ),
-                  // Lists
                   ul: ({ children }) => (
                     <ul className="space-y-1 my-2 ml-1">{children}</ul>
                   ),
@@ -87,30 +83,25 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
                       <span>{children}</span>
                     </li>
                   ),
-                  // Bold and emphasis
                   strong: ({ children }) => (
                     <strong className="font-semibold text-foreground">{children}</strong>
                   ),
                   em: ({ children }) => (
                     <em className="italic">{children}</em>
                   ),
-                  // Code
                   code: ({ children }) => (
                     <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">{children}</code>
                   ),
-                  // Links
                   a: ({ href, children }) => (
                     <a href={href} className="text-primary underline hover:opacity-80" target="_blank" rel="noopener noreferrer">
                       {children}
                     </a>
                   ),
-                  // Blockquote
                   blockquote: ({ children }) => (
                     <blockquote className="border-l-2 border-primary/50 pl-3 my-2 italic text-muted-foreground">
                       {children}
                     </blockquote>
                   ),
-                  // Horizontal rule
                   hr: () => (
                     <hr className="my-3 border-border/50" />
                   ),
@@ -123,32 +114,37 @@ export const ChatBubble = ({ role, content, timestamp, isLoading, sources }: Cha
             <p className="text-sm leading-relaxed">{content}</p>
           )}
         </div>
+
         {isAssistant && sources && sources.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {sources.map((source) => {
-              const docHref =
-                typeof window !== 'undefined'
-                  ? `${window.location.origin}/documents/${source.doc_id}`
-                  : `/documents/${source.doc_id}`;
-              return (
-                <div
-                  key={source.chunk_id}
-                  className="flex items-center gap-2 rounded-full border border-border/70 bg-card px-3 py-1 shadow-sm"
-                >
+          <div className="flex flex-col gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+              Sources
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {sources.map((source, idx) => {
+                const docHref = `/documents/${source.doc_id}`;
+                return (
                   <Link
+                    key={`${source.chunk_id}-${idx}`}
                     to={docHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 text-xs font-medium text-primary hover:opacity-80"
+                    className="flex items-center gap-2 rounded-full border border-border/70 bg-card px-3 py-1 shadow-sm transition hover:border-primary/60 hover:bg-primary/5"
                   >
-                    <span className="text-foreground">{source.doc_name} · p.{source.page}</span>
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                      {idx + 1}
+                    </span>
+                    <span className="text-xs font-medium text-foreground">
+                      {source.doc_name} · p.{source.page}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-primary" />
                   </Link>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
+
         {timestamp && (
           <span className="text-xs text-muted-foreground/70 px-1 font-medium">
             {timestamp.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}

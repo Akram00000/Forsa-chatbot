@@ -1,19 +1,16 @@
-import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
-import { AppLayout } from "@/components/layout/AppLayout";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { api, Document, BackendDocumentDetail, backendToFrontendDoc } from "@/lib/api";
-import { ArrowLeft, Download, FileText, Calendar, Tag, Users } from "lucide-react";
+import { useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { api, Document, BackendDocumentDetail, backendToFrontendDoc } from '@/lib/api';
+import { ArrowLeft, Download, FileText } from 'lucide-react';
 
 const DocumentViewer = () => {
   const { id } = useParams<{ id: string }>();
   const [document, setDocument] = useState<Document | null>(null);
   const [detail, setDetail] = useState<BackendDocumentDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  const isPdf = detail?.metadata.filename?.toLowerCase().endsWith('.pdf') ?? document?.pdfUrl.toLowerCase().includes('.pdf') ?? false;
-  const viewerUrl = isPdf ? `${document?.pdfUrl}#toolbar=1&navpanes=0&scrollbar=1` : '';
 
   useEffect(() => {
     if (id) {
@@ -28,7 +25,7 @@ const DocumentViewer = () => {
             setDocument(null);
           }
         } catch (err) {
-          console.error("Error loading document", err);
+          console.error('Error loading document', err);
           setDocument(null);
         } finally {
           setIsLoading(false);
@@ -113,22 +110,10 @@ const DocumentViewer = () => {
           </div>
         </div>
 
-        {/* Main Content: show excerpts full-width when preview isn't working */}
+        {/* Main Content: excerpts list */}
         <div className="flex-1 overflow-y-auto bg-background p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-foreground">Extraits du document</h3>
-            <div className="flex gap-2">
-              <Button asChild variant="outline" size="sm">
-                <a href={document.pdfUrl} target="_blank" rel="noreferrer">
-                  Ouvrir dans un onglet
-                </a>
-              </Button>
-              <Button asChild variant="default" size="sm">
-                <a href={document.pdfUrl} download>
-                  Télécharger
-                </a>
-              </Button>
-            </div>
           </div>
           {excerpts.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -138,7 +123,10 @@ const DocumentViewer = () => {
                   className="rounded-lg border border-border p-4 bg-card/80 shadow-sm"
                 >
                   <p className="text-xs text-muted-foreground mb-2">Page {excerpt.page}</p>
-                  <p className="text-sm text-foreground whitespace-pre-line">{excerpt.text.slice(0, 900)}{excerpt.text.length > 900 ? '...' : ''}</p>
+                  <p className="text-sm text-foreground whitespace-pre-line">
+                    {excerpt.text.slice(0, 900)}
+                    {excerpt.text.length > 900 ? '...' : ''}
+                  </p>
                 </div>
               ))}
             </div>
