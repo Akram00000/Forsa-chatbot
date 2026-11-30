@@ -19,12 +19,12 @@ class VectorStore:
             # Embedded mode - store data locally
             base_dir = Path(__file__).resolve().parent.parent / "data" / "chroma"
             base_dir.mkdir(parents=True, exist_ok=True)
-            self.client = chromadb.PersistentClient(path=str(base_dir))
+            self.client = chromadb.PersistentClient(path=str(base_dir), settings=chromadb.Settings(anonymized_telemetry=False))
             print(f"✅ Using ChromaDB embedded mode (data stored in {base_dir})")
         else:
             # Server mode
             port_int = int(port)
-            self.client = chromadb.HttpClient(host=host, port=port_int)
+            self.client = chromadb.HttpClient(host=host, port=port_int, settings=chromadb.Settings(anonymized_telemetry=False))
             print(f"✅ Using ChromaDB server mode ({host}:{port_int})")
         
         self.collection = self.client.get_or_create_collection(

@@ -2,7 +2,7 @@
  * API Service - Connects to SMART OFFER FINDER Backend
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 // Types matching backend responses
 export interface BackendDocument {

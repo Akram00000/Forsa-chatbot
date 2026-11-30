@@ -1,3 +1,4 @@
+import re
 import logging
 import os
 import time
@@ -31,6 +32,10 @@ FORMAT ATTENDU:
 
 
 
+class RetrievalOnly(Exception):
+    """Raised when no language model is configured; the answer is built from the passages instead."""
+
+
 class RAGService:
     def __init__(self, embedding: EmbeddingService, vectorstore: VectorStore, hybrid_search=None):
         self.embedding = embedding
@@ -47,8 +52,9 @@ class RAGService:
         
         # DeepSeek API configuration (primary)
         self.deepseek_api_key = os.getenv("DEEPSEEK_API_KEY", "")
-        self.deepseek_model = os.getenv("DEEPSEEK_MODEL", "deepseek-v3.1")
-        self.deepseek_api_url = "https://api.modelarts-maas.com/v2/chat/completions"
+        self.deepseek_model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+        # Official DeepSeek API by default; any OpenAI-compatible endpoint works (the hackathon used Huawei ModelArts).
+        self.deepseek_api_url = os.getenv("DEEPSEEK_API_URL", "https://api.deepseek.com/chat/completions")
         self.use_deepseek = bool(self.deepseek_api_key)
         self.deepseek_available = self.use_deepseek
         
@@ -68,6 +74,8 @@ class RAGService:
         # Determine if we should use local model
         use_local_env = os.getenv("USE_LOCAL_LLM", "false").lower() == "true"
         self.use_local = False
+        # Retrieval-only mode: no LLM call, answers are the most relevant passages with their sources.
+        self.retrieval_only = False
 
         # Provider override logic
         provider = self.llm_provider
@@ -85,6 +93,10 @@ class RAGService:
             self.use_gemini = False
             self.use_local = True
             logger.info("[LLM] LLM_PROVIDER=local: using local Hugging Face model")
+        elif provider in ("none", "retrieval"):
+            self.use_deepseek = False
+            self.retrieval_only = True
+            logger.info("[LLM] LLM_PROVIDER=none: retrieval-only answers (no language model)")
         elif provider == "hf":
             self.use_deepseek = False
             self.use_gemini = False
@@ -92,10 +104,12 @@ class RAGService:
             logger.info("[LLM] LLM_PROVIDER=hf: using Hugging Face Inference API")
         # auto mode (default) falls through
 
-        # Auto/local fallback
-        if not self.use_deepseek and not self.use_gemini and not self.use_local:
-            # No API key available -> force local
-            self.use_local = True
+        # Auto fallback: without an API key, answer from retrieval only (a local 7B model is opt-in).
+        if self.retrieval_only:
+            pass
+        elif not self.use_deepseek and not self.use_gemini and not self.use_local and provider == "auto":
+            self.retrieval_only = not use_local_env and not self.hf_api_key
+            self.use_local = use_local_env
         elif use_local_env:
             # Honor explicit opt-in for local even when API keys exist
             self.use_local = True
@@ -105,7 +119,9 @@ class RAGService:
         self._local_tokenizer = None
         
         # Determine which backend to use and initialize clients
-        if self.use_deepseek:
+        if self.retrieval_only:
+            logger.info("[LLM] No LLM configured: retrieval-only mode")
+        elif self.use_deepseek:
             logger.info(f"[LLM] Using DeepSeek API: {self.deepseek_model}")
         elif self.use_local:
             logger.info(f"[LLM] DeepSeek key missing or local mode enabled. Using local model: {self.hf_model}")
@@ -455,6 +471,8 @@ RÉPONSE:"""
     
     def _generate_response(self, prompt: str) -> str:
         """Generate response using configured method with fallback chain."""
+        if self.retrieval_only:
+            raise RetrievalOnly()
         provider_order: list[tuple[str, Any]] = []
 
         def add_provider(name: str, fn):
@@ -492,6 +510,38 @@ RÉPONSE:"""
 
         logger.error(f"[LLM] All providers failed: {' | '.join(errors)}")
         raise RuntimeError("All LLM providers failed")
+
+    def _extractive_answer(self, query: str, chunks: List[ChunkModel], lang: str) -> str:
+        """Answer without a language model: the sentences of the top passages that best match the question."""
+        from services.hybrid_search import normalize_text
+        words = {w for w in normalize_text(query).split() if len(w) > 2}
+        scored = []
+        for rank, ch in enumerate(chunks[:4]):
+            # Split on sentence ends and on list items ("- ...") before collapsing whitespace.
+            for sent in re.split(r"(?<=[.!?؟])\s+|\n+|\s+-\s+", ch.text):
+                sent = " ".join(sent.split())
+                sent = sent.strip(" -•")
+                if len(sent) < 25:
+                    continue
+                overlap = sum(1 for w in words if w in normalize_text(sent))
+                if overlap:
+                    scored.append((overlap - 0.3 * rank, sent, ch))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        picked, seen = [], set()
+        for _, sent, ch in scored:
+            if sent in seen:
+                continue
+            seen.add(sent)
+            picked.append(f"- {sent} (Source: {ch.doc_name}, p.{ch.page})")
+            if len(picked) >= 4:
+                break
+        if not picked and chunks:
+            ch = chunks[0]
+            snippet = " ".join(ch.text.split())[:400]
+            picked = [f"- {snippet} (Source: {ch.doc_name}, p.{ch.page})"]
+        intro = ("مقتطفات من الوثائق الأكثر صلة بسؤالك:" if lang == "ar"
+                 else "Extraits des documents les plus pertinents :")
+        return intro + "\n" + "\n".join(picked)
 
     def _detect_lang(self, text: str) -> str:
         try:
@@ -580,7 +630,7 @@ RÉPONSE:"""
         """Builds URLs to view/download a document; uses BACKEND_PUBLIC_URL if provided, else relative path."""
         base = os.getenv("BACKEND_PUBLIC_URL") or os.getenv("API_BASE_URL") or ""
         base = base.rstrip("/")
-        path = f"/documents/{doc_id}/file"
+        path = f"/api/documents/{doc_id}/file"
         full = f"{base}{path}" if base else path
         return {"file_url": full, "download_url": full}
 
@@ -650,7 +700,7 @@ RÉPONSE:"""
                 logger.info(f"[CHAT] Retry without filters returned {len(retrieved)} chunks")
             if not retrieved:
                 logger.warning("[WARN] No chunks retrieved! Vector store may be empty.")
-                answer = "Je n'ai pas trouv? d'information correspondante dans les documents. Assurez-vous que des documents ont ?t? charg?s."
+                answer = "Je n'ai pas trouvé d'information correspondante dans les documents. Assurez-vous que des documents ont été chargés."
                 return ChatResponse(answer=answer, sources=[], direction=direction)
             
             # IMPROVED: Lower threshold for edge cases + hybrid fallback
@@ -707,8 +757,12 @@ RÉPONSE:"""
                 model_name = self.hf_model
             
             logger.info(f"[CHAT] Step 4/5: Generating response with {model_name}...")
+            extractive = False
             try:
                 answer = self._generate_response(prompt)
+            except RetrievalOnly:
+                answer = self._extractive_answer(query, filtered_chunks, lang)
+                extractive = True
             except Exception as e:
                 logger.error(f"[ERROR] All LLM providers failed: {e}", exc_info=True)
                 fail_msg = (
@@ -730,7 +784,7 @@ RÉPONSE:"""
                 "لا توجد معلومات",
             ]
             
-            if any(indicator in answer.lower() for indicator in not_found_indicators):
+            if not extractive and any(indicator in answer.lower() for indicator in not_found_indicators):
                 logger.warning("[WARN] LLM returned 'not found' - attempting direct extraction")
                 
                 best_chunk = filtered_chunks[0] if filtered_chunks else None
@@ -756,7 +810,7 @@ RÉPONSE:"""
             # Additional safeguard: if the model echoes the question or returns a very short reply,
             # try to refine with DeepSeek; else surface the top chunk text directly.
             best_chunk = filtered_chunks[0] if filtered_chunks else None
-            if best_chunk and best_chunk.score and best_chunk.score >= 0.5:
+            if not extractive and best_chunk and best_chunk.score and best_chunk.score >= 0.5:
                 short_or_question = len(answer.strip()) < 80 or "?" in answer
                 echoes_query = query.strip().lower() in answer.strip().lower()
                 if short_or_question or echoes_query:
@@ -771,7 +825,8 @@ RÉPONSE:"""
 
             # Enrich short answers with deterministic bullets and explicit sources (no extra LLM calls for speed)
             source_chunks = filtered_chunks[:3]
-            answer = self._enrich_answer(answer, source_chunks, lang)
+            if not extractive:
+                answer = self._enrich_answer(answer, source_chunks, lang)
 
             # Adjust direction based on the generated answer language (ensures RTL for Arabic responses)
             direction_out = direction

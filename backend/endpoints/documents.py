@@ -77,8 +77,11 @@ def document_file(doc_id: str):
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File missing on server")
     media_type = "application/pdf" if file_path.suffix.lower() == ".pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    headers = {"Content-Disposition": f"inline; filename={file_path.name}"}
-    return FileResponse(path=file_path, media_type=media_type, filename=file_path.name, headers=headers)
+    # RFC 5987 encoding so Arabic or accented file names do not break the (latin-1) HTTP header.
+    from urllib.parse import quote
+    ascii_name = file_path.name.encode("ascii", "ignore").decode() or "document" + file_path.suffix
+    headers = {"Content-Disposition": f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(file_path.name)}"}
+    return FileResponse(path=file_path, media_type=media_type, headers=headers)
 
 
 @router.post("/upload", response_model=UploadResponse)

@@ -32,7 +32,7 @@ try:
 except (AttributeError, ValueError):
     pass  # Fallback to default encoding
 
-file_handler = logging.FileHandler("backend.log", encoding='utf-8')
+file_handler = logging.FileHandler(Path(__file__).resolve().parent / "backend.log", encoding='utf-8')
 file_handler.setLevel(logging.INFO)
 
 logging.basicConfig(
@@ -137,37 +137,68 @@ def get_vectorstore(request: Request) -> VectorStore:
     return request.app.state.vectorstore
 
 
-# Routers
+# Routers: the API lives under /api so the React app can be served from the same origin.
 from endpoints import chat as chat_router  # noqa: E402
 from endpoints import documents as documents_router  # noqa: E402
 from endpoints import search as search_router  # noqa: E402
 from endpoints import bringers as bringers_router  # noqa: E402
 
-# Attach routers with valid dependency providers
-app.include_router(chat_router.router, dependencies=[Depends(get_rag_service)])
-app.include_router(search_router.router, dependencies=[Depends(get_rag_service)])
-app.include_router(documents_router.router, dependencies=[Depends(get_ingestion_service), Depends(get_vectorstore)])
-app.include_router(bringers_router.router)
+ALLOW_UPLOADS = os.getenv("ALLOW_UPLOADS", "1") == "1"
+
+
+def guard_writes(request: Request):
+    """On a public demo (ALLOW_UPLOADS=0) the document library is read-only."""
+    if request.method in ("POST", "PATCH", "DELETE", "PUT") and not ALLOW_UPLOADS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403, detail="Uploads are disabled on this demo instance")
+
+
+app.include_router(chat_router.router, prefix="/api", dependencies=[Depends(get_rag_service)])
+app.include_router(search_router.router, prefix="/api", dependencies=[Depends(get_rag_service)])
+app.include_router(documents_router.router, prefix="/api",
+                   dependencies=[Depends(get_ingestion_service), Depends(get_vectorstore), Depends(guard_writes)])
+app.include_router(bringers_router.router, prefix="/api")
 
 
 @app.on_event("startup")
-def startup_ingest_existing():
-    """Log current store state; ingestion is manual via Admin upload."""
-    logger.info("=" * 60)
-    logger.info("STARTUP: Skipping auto-ingest. Use Admin upload for PDF/DOCX (nested folders supported).")
-    logger.info("=" * 60)
+async def startup_seed_demo():
+    """Ingest the fictional demo documents into an empty store (SEED_DEMO_DATA=0 to skip)."""
+    if os.getenv("SEED_DEMO_DATA", "1") != "1":
+        return
+    from demo.seed import seed_if_empty
+    n = await seed_if_empty(ingestion_service, vectorstore)
+    logger.info(f"STARTUP: {n} demo documents ingested" if n else "STARTUP: document store already populated")
 
 
-@app.get("/health")
+@app.get("/api/health")
 def health():
-    logger.info("Health check requested")
-    return {"status": "ok", "service": "SMART OFFER FINDER API"}
+    return {"status": "ok", "service": "SMART OFFER FINDER API", "chunks": vectorstore.count_chunks(),
+            "llm": "none (retrieval-only)" if rag_service.retrieval_only else
+                   ("deepseek" if rag_service.use_deepseek else "local" if rag_service.use_local else "huggingface"),
+            "uploads": ALLOW_UPLOADS}
 
 
-# Entrypoint when running `python app.py`
+# The built React app (dist/ at the repository root), with client-side routing.
+DIST = Path(os.getenv("FRONTEND_DIST", Path(__file__).resolve().parent.parent / "dist"))
+if (DIST / "assets").exists():
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa(full_path: str):
+    from fastapi.responses import FileResponse, JSONResponse
+    if full_path.startswith("api/"):
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    target = DIST / full_path
+    if full_path and target.is_file():
+        return FileResponse(target)
+    if (DIST / "index.html").exists():
+        return FileResponse(DIST / "index.html")
+    return JSONResponse({"detail": "Frontend not built: run `npm install && npm run build` at the repository root."})
+
+
 if __name__ == "__main__":
-    # import uvicorn
+    import uvicorn
 
-    # port = int(os.getenv("PORT", "8001"))
-    # uvicorn.run("app:app", host="0.0.0.0", port=port, reload=True)
-    print(os.getenv('TESSDATA_PREFIX'))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8001")))  # the app object: no second import

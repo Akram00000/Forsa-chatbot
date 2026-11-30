@@ -1,25 +1,21 @@
-fastapi==0.110.0
-uvicorn[standard]==0.29.0
-python-multipart==0.0.9
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.20
 python-dotenv==1.0.1
-requests==2.31.0
-chromadb==0.5.0
-pymupdf==1.23.26
-sentence-transformers==2.7.0
-tiktoken==0.7.0
-sqlalchemy==2.0.29
+requests>=2.31
+chromadb==0.5.23
+pymupdf==1.25.1
+sentence-transformers==3.3.1
+torch>=2.2  # CPU build is enough: pip install torch --index-url https://download.pytorch.org/whl/cpu
+tiktoken==0.8.0
 numpy==1.26.4
-reportlab==4.0.9
-transformers==4.36.2
-torch>=2.6.0
-# DeepSeek API uses requests (already included)
-pytesseract==0.3.10
-ocrmypdf==16.2.0
-pillow==10.3.0
-python-docx==1.1.0
-rapidfuzz==3.6.1
+reportlab==4.2.5
+python-docx==1.1.2
+rapidfuzz==3.10.1
 langdetect==1.0.9
 chardet==5.2.0
-
-
-google-generativeai
+pillow>=10.3
+# OCR of scanned PDFs (needs the Tesseract binary installed on the system)
+pytesseract==0.3.13
+pytest>=8.0
+httpx>=0.27

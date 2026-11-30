@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    // The FastAPI backend (backend/app.py) serves the API under /api on port 8001.
+    proxy: { "/api": process.env.VITE_API_PROXY ?? "http://127.0.0.1:8001" },
   },
   plugins: [
     react(),
