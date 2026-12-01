@@ -301,7 +301,7 @@ const ChatPage = () => {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground mt-2">
-              Exemples: "Quelle offre pour une PME?" ? "Tarifs fibre entreprise" ? "Convention administration"
+              Exemples : "Quelle offre pour une PME ?" · "Tarifs fibre entreprise" · "Convention administration"
             </p>
           </div>
         </div>
@@ -311,8 +311,8 @@ const ChatPage = () => {
           {/* Recommended Offers Panel */}
           <div className="flex-1 border-b border-border overflow-hidden flex flex-col">
             <div className="px-4 py-3 border-b border-border bg-card">
-              <h2 className="font-semibold text-foreground">Offres recommandes</h2>
-              <p className="text-xs text-muted-foreground">Bases sur le contexte et vos besoins</p>
+              <h2 className="font-semibold text-foreground">Offres recommandées</h2>
+              <p className="text-xs text-muted-foreground">Basées sur le contexte et vos besoins</p>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {offers.length > 0 ? (
@@ -347,7 +347,7 @@ const ChatPage = () => {
                 ))
               ) : (
                 <p className="text-sm text-muted-foreground text-center mt-6">
-                  Aucune offre recommande pour l'instant.
+                  Aucune offre recommandée pour l'instant.
                 </p>
               )}
             </div>
@@ -355,7 +355,7 @@ const ChatPage = () => {
 
           {/* Steps Panel */}
           <div className="border-t border-border bg-card p-4">
-            <h3 className="font-semibold text-foreground mb-2">?tapes / guide</h3>
+            <h3 className="font-semibold text-foreground mb-2">Étapes / guide</h3>
             {steps.length > 0 ? (
               <ul className="space-y-2 text-sm text-foreground">
                 {steps.map((step, idx) => (
@@ -367,7 +367,7 @@ const ChatPage = () => {
               </ul>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Les ?tapes appara?tront ici lorsque l'assistant proposera un guide.
+                Les étapes apparaîtront ici lorsque l'assistant proposera un guide.
               </p>
             )}
           </div>
